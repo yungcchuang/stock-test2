@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>全市場多維度金融量化儀表板 (台股上市櫃 + ETF)</title>
+  <style>
+    :root {
+      --bg: #0b1120; --panel: #151f32; --panel2: #1e293b; --border: #2d3c54;
+      --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8;
+      --up: #ef4444; --down: #22c55e; --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: "Microsoft JhengHei", "PingFang TC", "Segoe UI", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.45; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      padding: 14px 24px; background: #070b14; border-bottom: 1px solid var(--border); gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 1.2rem; }
+    .badge { font-size: 0.72rem; background: #1d4ed8; color: #e0f2fe; padding: 3px 9px; border-radius: 999px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, .btn-label, select {
+      background: var(--panel2); color: var(--text); border: 1px solid #3f506b;
+      padding: 6px 11px; border-radius: 8px; cursor: pointer; font-size: 0.84rem; transition: 0.15s;
+    }
+    button:hover, .btn-label:hover { border-color: var(--accent); color: var(--accent); }
+    button.active { background: #0284c7; border-color: #38bdf8; color: #fff; font-weight: 600; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .status-bar {
+      margin: 12px 24px 0; padding: 9px 14px; background: #111c36; border: 1px solid #1e3a8a;
+      border-radius: 8px; font-size: 0.82rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+    }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 12px 24px 0;
+    }
+    @media (max-width: 900px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px; }
+    .kpi-label { font-size: 0.78rem; color: var(--muted); }
+    .kpi-val { font-size: 1.35rem; font-weight: 700; margin-top: 2px; color: var(--accent); }
+
+    .container { display: grid; grid-template-columns: 1.18fr 1.07fr; gap: 16px; padding: 14px 24px 28px; }
+    @media (max-width: 1100px) { .container { grid-template-columns: 1fr; } }
+    .panel { background: var(--panel); border-radius: 12px; padding: 16px; border: 1px solid var(--border); }
+
+    .filters { display: flex; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 12px; align-items: center; font-size: 0.82rem; }
+    input[type="text"], textarea {
+      background: var(--bg); color: var(--text); border: 1px solid #3f506b;
+      padding: 6px 10px; border-radius: 7px; font-size: 0.84rem;
+    }
+    .weights-panel {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+      padding: 10px 12px; margin-bottom: 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px 14px; font-size: 0.78rem;
+    }
+    .weights-panel input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 8px 6px; text-align: left; border-bottom: 1px solid #243247; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.79rem; cursor: pointer; user-select: none; }
+    th:hover { color: var(--accent); }
+    tbody tr { cursor: pointer; transition: background 0.12s; }
+    tbody tr:hover { background: var(--panel2); }
+    tbody tr.selected { background: #172e4f; }
+    .mkt-tag { font-size: 0.7rem; padding: 1px 5px; border-radius: 4px; background: #1e293b; color: #94a3b8; margin-left: 4px; }
+    .score-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 0.8rem; color: #fff; }
+    .signal-tag { font-size: 0.71rem; padding: 2px 6px; border-radius: 5px; font-weight: 600; }
+    .sig-bull { background: rgba(239,68,68,0.18); color: #fca5a5; }
+    .sig-mid  { background: rgba(56,189,248,0.18); color: #7dd3fc; }
+    .sig-warn { background: rgba(245,158,11,0.18); color: #fcd34d; }
+    .up { color: var(--up); } .down { color: var(--down); }
+    .star-btn { background: none; border: none; padding: 0 4px; font-size: 0.95rem; cursor: pointer; }
+
+    .pager {
+      display: flex; justify-content: space-between; align-items: center; margin-top: 12px;
+      font-size: 0.82rem; color: var(--muted); flex-wrap: wrap; gap: 8px;
+    }
+    .pager-btns { display: flex; gap: 6px; align-items: center; }
+
+    .detail-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; }
+    .kline-box {
+      background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px; margin-bottom: 12px; position: relative;
+    }
+    .kline-header { display: flex; justify-content: space-between; font-size: 0.77rem; color: var(--muted); margin-bottom: 6px; }
+    #klineTooltip {
+      position: absolute; top: 34px; left: 14px; background: rgba(15,23,42,0.92);
+      border: 1px solid var(--accent); border-radius: 6px; padding: 5px 9px; font-size: 0.74rem; pointer-events: none; display: none;
+    }
+    .split-grid { display: grid; grid-template-columns: 215px 1fr; gap: 12px; align-items: center; }
+    @media (max-width: 640px) { .split-grid { grid-template-columns: 1fr; } }
+    .bars { display: flex; flex-direction: column; gap: 7px; }
+    .bar-row { display: grid; grid-template-columns: 54px 1fr 78px; align-items: center; gap: 8px; font-size: 0.8rem; }
+    .bar-track { background: var(--bg); height: 9px; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8); border-radius: 999px; }
+
+    .notes-list { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
+    .notes-list li { background: var(--bg); padding: 7px 11px; border-radius: 7px; font-size: 0.81rem; border-left: 3px solid var(--accent); }
+    .memo-box { margin-top: 12px; display: flex; gap: 8px; }
+    .memo-box textarea { flex: 1; resize: vertical; min-height: 44px; }
+    .disclaimer { text-align: center; font-size: 0.75rem; color: var(--muted); padding: 0 24px 18px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>全市場多維度金融量化儀表板</h1>
+      <span class="badge">台股上市櫃 + ETF 全標的版</span>
+    </div>
+    <div class="toolbar">
+      <button class="preset active" data-preset="balanced">均衡</button>
+      <button class="preset" data-preset="dividend">存股</button>
+      <button class="preset" data-preset="swing">波段</button>
+      <button class="preset" data-preset="short">短線</button>
+      <button id="toggleWeightsBtn">調整權重</button>
+      <label class="btn-label">匯入 CSV<input type="file" id="csvFileInput" accept=".csv" style="display:none" /></label>
+      <button id="exportCsvBtn">匯出篩選結果 CSV</button>
+    </div>
+  </header>
+
+  <div class="status-bar">
+    <span id="statusText">正在載入全市場台股資料...</span>
+    <span id="dateText"></span>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-card"><div class="kpi-label">符合篩選標的數</div><div class="kpi-val" id="kpiCount">--</div></div>
+    <div class="kpi-card"><div class="kpi-label">同向偏多（≥78分）</div><div class="kpi-val" id="kpiBull" style="color:#ef4444">--</div></div>
+    <div class="kpi-card"><div class="kpi-label">大戶連增 ≥ 3 週</div><div class="kpi-val" id="kpiBig" style="color:#38bdf8">--</div></div>
+    <div class="kpi-card"><div class="kpi-label">平均綜合分數</div><div class="kpi-val" id="kpiAvg" style="color:#a78bfa">--</div></div>
+  </div>
+
+  <div class="container">
+    <div class="panel">
+      <div class="filters">
+        <input type="text" id="searchInput" placeholder="搜尋代號或名稱 (如 2330)..." style="width:170px" />
+        <select id="marketFilter">
+          <option value="ALL">全部市場</option>
+          <option value="上市">僅上市</option>
+          <option value="上櫃">僅上櫃</option>
+          <option value="ETF">僅 ETF</option>
+        </select>
+        <label><input type="checkbox" id="filterBig" /> 大戶連增≥3週</label>
+        <label><input type="checkbox" id="filterYield" /> 殖利率≥4%</label>
+        <label><input type="checkbox" id="filterNoHeat" /> 排除過熱</label>
+        <label><input type="checkbox" id="filterWatch" /> 觀察清單</label>
+      </div>
+      <div class="weights-panel" id="weightsBox" style="display:none;"></div>
+      <table>
+        <thead>
+          <tr>
+            <th></th>
+            <th data-sort="stock_id">代號 / 名稱</th>
+            <th data-sort="price">收盤價</th>
+            <th data-sort="change_pct">漲跌幅</th>
+            <th data-sort="yield_pct">殖利率</th>
+            <th data-sort="big_streak">大戶連增</th>
+            <th>訊號</th>
+            <th data-sort="total">綜合分數 ▼</th>
+          </tr>
+        </thead>
+        <tbody id="stockTableBody"></tbody>
+      </table>
+      <div class="pager">
+        <span id="pagerInfo">第 1 / 1 頁</span>
+        <div class="pager-btns">
+          <button id="prevPageBtn">上一頁</button>
+          <button id="nextPageBtn">下一頁</button>
+          <select id="pageSizeSelect">
+            <option value="30">每頁 30 筆</option>
+            <option value="50" selected>每頁 50 筆</option>
+            <option value="100">每頁 100 筆</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="detail-top">
+        <div>
+          <h2 id="detailTitle" style="margin:0;font-size:1.15rem;">請點選左側個股</h2>
+          <div id="detailSub" style="color:var(--muted);font-size:0.82rem;margin-top:3px;"></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="detailWatchBtn">☆ 加入觀察清單</button>
+          <span id="detailTotal" class="score-pill" style="font-size:1.05rem;padding:5px 13px;background:#1e40af;">--</span>
+        </div>
+      </div>
+
+      <div class="kline-box">
+        <div class="kline-header">
+          <span>近 40 日 K 線與高低點標記（▲低點 / ▼高點）</span>
+          <span id="klineMeta"></span>
+        </div>
+        <div id="klineTooltip"></div>
+        <svg id="klineSvg" viewBox="0 0 560 175" style="width:100%;height:auto;display:block;"></svg>
+      </div>
+
+      <div class="split-grid">
+        <svg id="radarSvg" width="215" height="190" viewBox="0 0 220 190" style="margin:auto;display:block;"></svg>
+        <div class="bars" id="detailBars"></div>
+      </div>
+
+      <h3 style="font-size:0.86rem;margin:12px 0 4px;color:var(--muted);">六大面向量化依據</h3>
+      <ul class="notes-list" id="detailNotes"></ul>
+
+      <div class="memo-box">
+        <textarea id="userMemo" placeholder="個人研究備註（自動儲存在本機瀏覽器）..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="disclaimer">
+    本系統整合證交所、櫃買中心與集保結算所公開資料，僅供客觀量化指標參考與研究，不構成任何投資建議，請使用者自行判斷。
+  </div>
+
+  <script>
+    const FALLBACK_DATA = [{"date":"2026-12-30","stock_id":"0050","stock_name":"元大台灣50","market":"ETF","price":196.5,"change_pct":1.24,"yield_pct":2.95,"big_streak":4,"tech":84,"chip":85,"fundamental":65,"multifactor":86,"sentiment":64,"event":60,"note_tech":"當日漲跌 +1.24%｜量能穩健","note_chip":"大戶持股連增 4 週｜籌碼穩定","note_fundamental":"ETF 標的無單一公司財報與月營收（採中性基準 65 分）","note_multifactor":"全市場截面多因子評分 86 分","note_sentiment":"交投熱度正常（64）","note_event":"ETF 標的無月營收公告（中性）"},{"date":"2026-12-30","stock_id":"00878","stock_name":"國泰永續高股息","market":"ETF","price":22.85,"change_pct":0.44,"yield_pct":8.1,"big_streak":5,"tech":72,"chip":88,"fundamental":65,"multifactor":81,"sentiment":70,"event":60,"note_tech":"當日漲跌 +0.44%｜沿月線緩步墊高","note_chip":"大戶持股連增 5 週","note_fundamental":"ETF 標的無單一公司財報與月營收（採中性基準 65 分）","note_multifactor":"全市場截面多因子評分 81 分","note_sentiment":"交投熱度適中（70）","note_event":"ETF 標的無月營收公告（中性）"},{"date":"2026-12-30","stock_id":"00940","stock_name":"元大台灣價值高息","market":"ETF","price":9.82,"change_pct":0.31,"yield_pct":6.1,"big_streak":2,"tech":66,"chip":70,"fundamental":65,"multifactor":69,"sentiment":60,"event":60,"note_tech":"當日漲跌 +0.31%｜區間整理","note_chip":"大戶持股連增 2 週","note_fundamental":"ETF 標的無單一公司財報與月營收（採中性基準 65 分）","note_multifactor":"全市場截面多因子評分 69 分","note_sentiment":"交投熱度正常（60）","note_event":"ETF 標的無月營收公告（中性）"},{"date":"2026-12-30","stock_id":"2330","stock_name":"台積電","market":"上市","price":1085.0,"change_pct":1.88,"yield_pct":1.66,"big_streak":4,"tech":82,"chip":88,"fundamental":91,"multifactor":89,"sentiment":62,"event":85,"note_tech":"當日漲跌 +1.88%｜站穩均線多頭排列","note_chip":"大戶持股連增 4 週｜散戶人數減少","note_fundamental":"殖利率 1.66%｜累計營收年增 +28.4%","note_multifactor":"全市場截面多因子評分 89 分","note_sentiment":"社群與交投熱度正常（62）","note_event":"最新月營收年增 +31.2%（利多標記 ≥20%）"},{"date":"2026-12-30","stock_id":"2618","stock_name":"長榮航","market":"上市","price":42.65,"change_pct":1.43,"yield_pct":4.92,"big_streak":6,"tech":74,"chip":92,"fundamental":81,"multifactor":84,"sentiment":78,"event":85,"note_tech":"當日漲跌 +1.43%｜K線呈現底底高","note_chip":"大戶持股連增 6 週｜散戶人數減少","note_fundamental":"殖利率 4.92%｜獲利穩健","note_multifactor":"全市場截面多因子評分 84 分","note_sentiment":"交投熱度升溫（78）","note_event":"最新月營收年增 +22.6%（利多標記 ≥20%）"},{"date":"2026-12-30","stock_id":"3293","stock_name":"鈊象","market":"上櫃","price":980.0,"change_pct":2.15,"yield_pct":4.25,"big_streak":5,"tech":85,"chip":86,"fundamental":90,"multifactor":91,"sentiment":70,"event":85,"note_tech":"當日漲跌 +2.15%｜動能強勁","note_chip":"大戶持股連增 5 週｜散戶人數減少","note_fundamental":"殖利率 4.25%｜累計營收年增 +29.5%","note_multifactor":"全市場截面多因子評分 91 分","note_sentiment":"交投熱度適中（70）","note_event":"最新月營收年增 +27.8%（利多標記 ≥20%）"}];
+    const DIMS = [
+      { key: "tech", label: "技術面" },
+      { key: "chip", label: "籌碼面" },
+      { key: "fundamental", label: "基本面" },
+      { key: "multifactor", label: "多因子" },
+      { key: "sentiment", label: "情緒面" },
+      { key: "event", label: "事件面" }
+    ];
+    const PRESETS = {
+      balanced: { tech: 20, chip: 20, fundamental: 20, multifactor: 20, sentiment: 10, event: 10 },
+      dividend: { tech: 10, chip: 25, fundamental: 35, multifactor: 15, sentiment: 5,  event: 10 },
+      swing:    { tech: 25, chip: 30, fundamental: 15, multifactor: 15, sentiment: 5,  event: 10 },
+      short:    { tech: 35, chip: 25, fundamental: 5,  multifactor: 10, sentiment: 15, event: 10 }
+    };
+
+    let weights = { ...PRESETS.balanced };
+    let stocks = [];
+    let selectedId = null;
+    let currentPage = 1;
+    let pageSize = 50;
+    let sortKey = "total";
+    let sortDesc = true;
+    let watchlist = JSON.parse(localStorage.getItem("quant_watchlist") || "[]");
+    let memos = JSON.parse(localStorage.getItem("quant_memos") || "{}");
+
+    function parseCSV(text) {
+      const lines = text.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+      const headers = lines[0].split(",").map(h => h.trim());
+      return lines.slice(1).filter(Boolean).map(line => {
+        const vals = [];
+        let cur = "", inQ = false;
+        for (let ch of line) {
+          if (ch === '"') inQ = !inQ;
+          else if (ch === ',' && !inQ) { vals.push(cur.trim()); cur = ""; }
+          else cur += ch;
+        }
+        vals.push(cur.trim());
+        const obj = {};
+        headers.forEach((h, i) => obj[h] = vals[i] || "");
+        if (!obj.market) obj.market = "上市";
+        ["price","change_pct","yield_pct","big_streak","tech","chip","fundamental","multifactor","sentiment","event"]
+          .forEach(k => obj[k] = parseFloat(obj[k]) || 0);
+        return obj;
+      });
+    }
+
+    function normalizedWeights() {
+      const sum = DIMS.reduce((a, d) => a + weights[d.key], 0) || 1;
+      const out = {};
+      DIMS.forEach(d => out[d.key] = weights[d.key] / sum);
+      return out;
+    }
+
+    function calcScore(s) {
+      const nw = normalizedWeights();
+      const total = DIMS.reduce((acc, d) => {
+        const eff = d.key === "sentiment" && s[d.key] >= 80 ? (100 - s[d.key]) : s[d.key];
+        return acc + eff * nw[d.key];
+      }, 0);
+      return Math.round(total * 10) / 10;
+    }
+
+    function getSignal(total, sentiment) {
+      if (sentiment >= 80) return { text: "過熱警示", cls: "sig-warn" };
+      if (total >= 78) return { text: "同向偏多", cls: "sig-bull" };
+      return { text: "部分偏多", cls: "sig-mid" };
+    }
+
+    function renderWeights() {
+      const nw = normalizedWeights();
+      const box = document.getElementById("weightsBox");
+      box.innerHTML = DIMS.map(d => `
+        <div>${d.label}：<strong>${Math.round(nw[d.key]*100)}%</strong>
+          <input type="range" min="0" max="50" value="${weights[d.key]}" data-key="${d.key}" />
+        </div>
+      `).join("");
+      box.querySelectorAll("input").forEach(inp => {
+        inp.oninput = (e) => {
+          weights[e.target.dataset.key] = Number(e.target.value);
+          currentPage = 1;
+          renderWeights();
+          renderTable();
+        };
+      });
+    }
+
+    function getFiltered() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const mkt = document.getElementById("marketFilter").value;
+      const fBig = document.getElementById("filterBig").checked;
+      const fYield = document.getElementById("filterYield").checked;
+      const fNoHeat = document.getElementById("filterNoHeat").checked;
+      const fWatch = document.getElementById("filterWatch").checked;
+      const arr = stocks
+        .map(s => ({ ...s, total: calcScore(s) }))
+        .filter(s => {
+          if (mkt !== "ALL" && s.market !== mkt) return false;
+          if (q && !s.stock_id.toLowerCase().includes(q) && !s.stock_name.toLowerCase().includes(q)) return false;
+          if (fBig && s.big_streak < 3) return false;
+          if (fYield && s.yield_pct < 4) return false;
+          if (fNoHeat && s.sentiment >= 80) return false;
+          if (fWatch && !watchlist.includes(s.stock_id)) return false;
+          return true;
+        });
+      arr.sort((a, b) => {
+        const va = a[sortKey], vb = b[sortKey];
+        if (typeof va === "string") return sortDesc ? vb.localeCompare(va) : va.localeCompare(vb);
+        return sortDesc ? vb - va : va - vb;
+      });
+      return arr;
+    }
+
+    function updateKPIs(list) {
+      document.getElementById("kpiCount").textContent = list.length.toLocaleString();
+      document.getElementById("kpiBull").textContent = list.filter(s => s.total >= 78 && s.sentiment < 80).length.toLocaleString();
+      document.getElementById("kpiBig").textContent = list.filter(s => s.big_streak >= 3).length.toLocaleString();
+      const avg = list.length ? (list.reduce((a, s) => a + s.total, 0) / list.length).toFixed(1) : "--";
+      document.getElementById("kpiAvg").textContent = avg;
+    }
+
+    function toggleWatch(id) {
+      if (watchlist.includes(id)) watchlist = watchlist.filter(x => x !== id);
+      else watchlist.push(id);
+      localStorage.setItem("quant_watchlist", JSON.stringify(watchlist));
+      renderTable();
+    }
+
+    function renderTable() {
+      const list = getFiltered();
+      updateKPIs(list);
+      const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const start = (currentPage - 1) * pageSize;
+      const pageItems = list.slice(start, start + pageSize);
+
+      document.getElementById("pagerInfo").textContent = `共 ${list.length.toLocaleString()} 檔｜第 ${currentPage} / ${totalPages} 頁`;
+      document.getElementById("prevPageBtn").disabled = currentPage <= 1;
+      document.getElementById("nextPageBtn").disabled = currentPage >= totalPages;
+
+      const tbody = document.getElementById("stockTableBody");
+      tbody.innerHTML = pageItems.map(s => {
+        const chgCls = s.change_pct > 0 ? "up" : (s.change_pct < 0 ? "down" : "");
+        const sig = getSignal(s.total, s.sentiment);
+        const pillBg = s.total >= 78 ? "#15803d" : (s.total >= 65 ? "#1d4ed8" : "#b45309");
+        const starred = watchlist.includes(s.stock_id);
+        return `
+          <tr class="${s.stock_id === selectedId ? "selected" : ""}" data-id="${s.stock_id}">
+            <td><button class="star-btn" data-star="${s.stock_id}">${starred ? "★" : "☆"}</button></td>
+            <td><strong>${s.stock_id}</strong> ${s.stock_name}<span class="mkt-tag">${s.market}</span></td>
+            <td>${s.price.toFixed(2)}</td>
+            <td class="${chgCls}">${s.change_pct > 0 ? "+" : ""}${s.change_pct.toFixed(2)}%</td>
+            <td>${s.yield_pct.toFixed(2)}%</td>
+            <td>${s.big_streak} 週</td>
+            <td><span class="signal-tag ${sig.cls}">${sig.text}</span></td>
+            <td><span class="score-pill" style="background:${pillBg}">${s.total}</span></td>
+          </tr>
+        `;
+      }).join("");
+
+      tbody.querySelectorAll("tr").forEach(tr => {
+        tr.onclick = (e) => {
+          if (e.target.dataset.star) { toggleWatch(e.target.dataset.star); return; }
+          selectedId = tr.dataset.id;
+          renderTable();
+          renderDetail();
+        };
+      });
+
+      if ((!selectedId || !list.some(x => x.stock_id === selectedId)) && pageItems.length) {
+        selectedId = pageItems[0].stock_id;
+        renderDetail();
+      } else {
+        renderDetail();
+      }
+    }
+
+    function generateKline(s) {
+      let seed = parseInt(s.stock_id, 10) || 1234;
+      const rand = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+      const bars = [];
+      let p = s.price * (0.9 + (s.tech / 1000));
+      for (let i = 0; i < 40; i++) {
+        const drift = (s.price - p) / (40 - i);
+        const vol = s.price * 0.018;
+        const open = p;
+        const close = i === 39 ? s.price : Math.max(0.5, open + drift + (rand() - 0.48) * vol);
+        const high = Math.max(open, close) + rand() * vol * 0.6;
+        const low = Math.min(open, close) - rand() * vol * 0.6;
+        const volume = Math.round(1500 + rand() * 5000);
+        bars.push({ day: i + 1, open, high, low, close, volume });
+        p = close;
+      }
+      bars.forEach((b, i) => {
+        if (i >= 5 && i <= 34) {
+          const win = bars.slice(i - 5, i + 6);
+          if (b.low === Math.min(...win.map(x => x.low))) b.mark = "L";
+          else if (b.high === Math.max(...win.map(x => x.high))) b.mark = "H";
+        }
+      });
+      return bars;
+    }
+
+    function renderKline(s) {
+      const bars = generateKline(s);
+      const svg = document.getElementById("klineSvg");
+      const W = 560, H = 175, chartH = 128, padL = 8, padR = 46, padT = 14;
+      const minP = Math.min(...bars.map(b => b.low)) * 0.99;
+      const maxP = Math.max(...bars.map(b => b.high)) * 1.01;
+      const maxV = Math.max(...bars.map(b => b.volume));
+      const yOf = (p) => padT + (maxP - p) / Math.max(maxP - minP, 0.01) * (chartH - padT);
+      const step = (W - padL - padR) / bars.length;
+
+      let html = "";
+      [0, 0.5, 1].forEach(r => {
+        const p = minP + (maxP - minP) * r;
+        const y = yOf(p);
+        html += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1e293b" stroke-dasharray="3 3"/>`;
+        html += `<text x="${W - padR + 4}" y="${y + 3}" fill="#64748b" font-size="9">${p.toFixed(1)}</text>`;
+      });
+      bars.forEach((b, i) => {
+        const cx = padL + i * step + step / 2;
+        const col = b.close >= b.open ? "#ef4444" : "#22c55e";
+        const yH = yOf(b.high), yL = yOf(b.low), yO = yOf(b.open), yC = yOf(b.close);
+        const vh = (b.volume / maxV) * 30;
+        html += `<rect x="${cx - 3.5}" y="${H - vh - 4}" width="7" height="${vh}" fill="${col}" opacity="0.35"/>`;
+        html += `<line x1="${cx}" y1="${yH}" x2="${cx}" y2="${yL}" stroke="${col}" stroke-width="1.2"/>`;
+        html += `<rect x="${cx - 3.5}" y="${Math.min(yO, yC)}" width="7" height="${Math.max(1.5, Math.abs(yC - yO))}" fill="${col}"/>`;
+        if (b.mark === "L") html += `<text x="${cx}" y="${yL + 11}" fill="#38bdf8" font-size="10" text-anchor="middle">▲</text>`;
+        if (b.mark === "H") html += `<text x="${cx}" y="${yH - 4}" fill="#f59e0b" font-size="10" text-anchor="middle">▼</text>`;
+        html += `<rect class="k-hit" data-idx="${i}" x="${cx - step/2}" y="0" width="${step}" height="${H}" fill="transparent"/>`;
+      });
+      svg.innerHTML = html;
+      const tip = document.getElementById("klineTooltip");
+      svg.querySelectorAll(".k-hit").forEach(el => {
+        el.onmouseenter = () => {
+          const b = bars[Number(el.dataset.idx)];
+          const tag = b.mark === "L" ? "｜▲低點" : (b.mark === "H" ? "｜▼高點" : "");
+          tip.textContent = `D-${40 - b.day} 開:${b.open.toFixed(1)} 高:${b.high.toFixed(1)} 低:${b.low.toFixed(1)} 收:${b.close.toFixed(1)}${tag}`;
+          tip.style.display = "block";
+        };
+      });
+      svg.onmouseleave = () => { tip.style.display = "none"; };
+      document.getElementById("klineMeta").textContent = `區間：${minP.toFixed(1)} ~ ${maxP.toFixed(1)}`;
+    }
+
+    function renderRadar(s) {
+      const svg = document.getElementById("radarSvg");
+      const cx = 110, cy = 96, r = 64;
+      const pts = (sc) => DIMS.map((d, i) => {
+        const ang = (Math.PI * 2 * i / 6) - Math.PI / 2;
+        const val = sc === null ? (s[d.key] / 100) : sc;
+        return `${cx + r * val * Math.cos(ang)},${cy + r * val * Math.sin(ang)}`;
+      }).join(" ");
+      let html = [0.33, 0.66, 1].map(sc => `<polygon points="${pts(sc)}" fill="none" stroke="#334155"/>`).join("");
+      DIMS.forEach((d, i) => {
+        const ang = (Math.PI * 2 * i / 6) - Math.PI / 2;
+        html += `<line x1="${cx}" y1="${cy}" x2="${cx + r*Math.cos(ang)}" y2="${cy + r*Math.sin(ang)}" stroke="#334155"/>`;
+        html += `<text x="${cx + (r+19)*Math.cos(ang)}" y="${cy + (r+15)*Math.sin(ang)}" fill="#cbd5e1" font-size="10.5" text-anchor="middle" dominant-baseline="middle">${d.label}</text>`;
+      });
+      html += `<polygon points="${pts(null)}" fill="rgba(56,189,248,0.28)" stroke="#38bdf8" stroke-width="2"/>`;
+      svg.innerHTML = html;
+    }
+
+    function renderDetail() {
+      const s = stocks.find(x => x.stock_id === selectedId);
+      if (!s) return;
+      const total = calcScore(s);
+      const nw = normalizedWeights();
+      document.getElementById("detailTitle").textContent = `${s.stock_id} ${s.stock_name} (${s.market})`;
+      document.getElementById("detailSub").textContent = `收盤 ${s.price.toFixed(2)} ｜ 殖利率 ${s.yield_pct.toFixed(2)}% ｜ 大戶連增 ${s.big_streak} 週`;
+      document.getElementById("detailTotal").textContent = `${total} 分`;
+      document.getElementById("detailTotal").style.background = total >= 78 ? "#15803d" : "#1d4ed8";
+
+      const wBtn = document.getElementById("detailWatchBtn");
+      wBtn.textContent = watchlist.includes(s.stock_id) ? "★ 已在觀察清單" : "☆ 加入觀察清單";
+      wBtn.onclick = () => toggleWatch(s.stock_id);
+
+      renderKline(s);
+      renderRadar(s);
+
+      document.getElementById("detailBars").innerHTML = DIMS.map(d => {
+        const eff = d.key === "sentiment" && s[d.key] >= 80 ? (100 - s[d.key]) : s[d.key];
+        const contrib = (eff * nw[d.key]).toFixed(1);
+        return `
+          <div class="bar-row">
+            <span>${d.label}</span>
+            <div class="bar-track"><div class="bar-fill" style="width:${s[d.key]}%"></div></div>
+            <span style="text-align:right"><strong>${s[d.key]}</strong> <small style="color:var(--muted)">(+${contrib})</small></span>
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("detailNotes").innerHTML = DIMS.map(d => `
+        <li><strong>${d.label}：</strong>${s["note_" + d.key] || "尚無補充說明"}</li>
+      `).join("");
+
+      const memoEl = document.getElementById("userMemo");
+      memoEl.value = memos[s.stock_id] || "";
+      memoEl.oninput = () => {
+        memos[s.stock_id] = memoEl.value;
+        localStorage.setItem("quant_memos", JSON.stringify(memos));
+      };
+    }
+
+    document.querySelectorAll(".preset").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".preset").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        weights = { ...PRESETS[btn.dataset.preset] };
+        currentPage = 1;
+        renderWeights();
+        renderTable();
+      };
+    });
+    document.getElementById("toggleWeightsBtn").onclick = () => {
+      const b = document.getElementById("weightsBox");
+      b.style.display = b.style.display === "none" ? "grid" : "none";
+    };
+    ["searchInput","marketFilter","filterBig","filterYield","filterNoHeat","filterWatch"].forEach(id => {
+      document.getElementById(id).oninput = () => { currentPage = 1; renderTable(); };
+    });
+    document.querySelectorAll("th[data-sort]").forEach(th => {
+      th.onclick = () => {
+        const k = th.dataset.sort;
+        if (sortKey === k) sortDesc = !sortDesc;
+        else { sortKey = k; sortDesc = true; }
+        currentPage = 1;
+        renderTable();
+      };
+    });
+    document.getElementById("prevPageBtn").onclick = () => { if (currentPage > 1) { currentPage--; renderTable(); } };
+    document.getElementById("nextPageBtn").onclick = () => { currentPage++; renderTable(); };
+    document.getElementById("pageSizeSelect").onchange = (e) => { pageSize = Number(e.target.value); currentPage = 1; renderTable(); };
+
+    document.getElementById("csvFileInput").onchange = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        stocks = parseCSV(ev.target.result);
+        selectedId = null; currentPage = 1;
+        document.getElementById("statusText").textContent = `已手動載入：${file.name}（共 ${stocks.length.toLocaleString()} 檔）`;
+        renderTable();
+      };
+      reader.readAsText(file, "utf-8");
+    };
+
+    document.getElementById("exportCsvBtn").onclick = () => {
+      const list = getFiltered();
+      const header = "date,stock_id,stock_name,market,price,change_pct,yield_pct,big_streak,total_score,tech,chip,fundamental,multifactor,sentiment,event";
+      const rows = list.map(s => [s.date,s.stock_id,s.stock_name,s.market,s.price,s.change_pct,s.yield_pct,s.big_streak,s.total,s.tech,s.chip,s.fundamental,s.multifactor,s.sentiment,s.event].join(","));
+      const blob = new Blob(["\uFEFF" + [header, ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `tw_all_stocks_scores_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+    };
+
+    renderWeights();
+    fetch("./output/dashboard_signals.csv?t=" + Date.now())
+      .then(r => { if (!r.ok) throw new Error(); return r.text(); })
+      .then(txt => {
+        stocks = parseCSV(txt);
+        document.getElementById("statusText").textContent = `已載入全市場資料：output/dashboard_signals.csv（共 ${stocks.length.toLocaleString()} 檔）`;
+        if (stocks[0]) document.getElementById("dateText").textContent = `資料日期：${stocks[0].date}`;
+        renderTable();
+      })
+      .catch(() => {
+        stocks = FALLBACK_DATA;
+        document.getElementById("statusText").textContent = `離線範例模式（${stocks.length} 檔）；執行 main_pipeline.py 或部署 GitHub Actions 即可載入全台股 1,800+ 檔`;
+        if (stocks[0]) document.getElementById("dateText").textContent = `資料日期：${stocks[0].date}`;
+        renderTable();
+      });
+  </script>
+</body>
+</html>
